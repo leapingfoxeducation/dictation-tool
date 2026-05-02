@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Voice Dictation Pro</title>
+<link href="https://fonts.googleapis.com/css2?family=ADLaM+Display&display=swap" rel="stylesheet">
+
+<style>
+/* (your styling unchanged) */
+</style>
+</head>
+<body>
+
+<div class="container">
+  <h2>Dictation Tool</h2>
+
+  <select id="mode" onchange="render()">
+    <option value="record">Record</option>
+    <option value="play">Play</option>
+    <option value="analyse">Analyse</option>
+  </select>
+
+  <div class="indicator" id="recLight"></div>
+  <div id="content"></div>
+</div>
+
+<script>
+let mediaRecorder;
+let audioChunks = [];
+let files = [];
+let playCounts = [];
+let stream;
+
+async function initRecorder() {
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+
+    // Safari fix: choose supported format
+    let options = {};
+    if (MediaRecorder.isTypeSupported('audio/mp4')) {
+      options.mimeType = 'audio/mp4';
+    } else if (MediaRecorder.isTypeSupported('audio/webm')) {
+      options.mimeType = 'audio/webm';
+    }
+
+    mediaRecorder = new MediaRecorder(stream, options);
+
+    mediaRecorder.ondataavailable = e => {
+      if (e.data.size > 0) audioChunks.push(e.data);
+    };
+
+    mediaRecorder.onstop = () => {
+      const blob = new Blob(audioChunks);
+      files.push(blob);
+      playCounts.push(0);
+      audioChunks = [];
+      document.getElementById('recLight').classList.remove('recording');
+      render();
+    };
+
+  } catch (err) {
+    alert("Microphone error: " + err.message);
+    console.error(err);
+  }
+}
+
+async function startRecording() {
+  if (!mediaRecorder) await initRecorder();
+
+  if (mediaRecorder.state === "recording") return;
+
+  audioChunks = [];
+  mediaRecorder.start();
+
+  document.getElementById('recLight').classList.add('recording');
+}
+
+function stopRecording() {
+  if (mediaRecorder && mediaRecorder.state === "recording") {
+    mediaRecorder.stop();
+  }
+}
+
+function playFile(i) {
+  const url = URL.createObjectURL(files[i]);
+  const audio = new Audio(url);
+
+  audio.play().catch(err => {
+    alert("Playback failed. Tap again.");
+  });
+
+  playCounts[i]++;
+  render();
+}
+
+function deleteFile(i) {
+  files.splice(i, 1);
+  playCounts.splice(i, 1);
+  render();
+}
+
+function render() {
+  const mode = document.getElementById('mode').value;
+  const container = document.getElementById('content');
+  container.innerHTML = '';
+
+  if (mode === 'record') {
+    container.innerHTML += `
+      <button class="record-btn" onclick="startRecording()">Record</button>
+      <button onclick="stopRecording()">Stop</button>
+    `;
+  }
+
+  const fileContainer = document.createElement('div');
+  fileContainer.className = 'files';
+
+  files.forEach((file, i) => {
+    const card = document.createElement('div');
+    card.className = 'card';
+
+    if (mode === 'record') {
+      card.innerHTML = `
+        <div>File ${i+1}</div>
+        <button class="delete-btn" onclick="deleteFile(${i})">✖</button>
+      `;
+    }
+
+    if (mode === 'play') {
+      card.innerHTML = `
+        <div>${i+1}</div>
+        <button class="play-btn" onclick="playFile(${i})">Play</button>
+      `;
+    }
+
+    if (mode === 'analyse') {
+      card.innerHTML = `
+        <div>File ${i+1}</div>
+        <div>Plays: ${playCounts[i]}</div>
+      `;
+    }
+
+    fileContainer.appendChild(card);
+  });
+
+  container.appendChild(fileContainer);
+}
+
+render();
+</script>
+
+</body>
+</html>
